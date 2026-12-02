@@ -481,6 +481,13 @@ export function groupTracksByDisc(tracklist, release) {
 }
 
 // Build scrobble payload with timestamps calculated backwards from endTimeUnix.
+// Last.fm refuses to scrobble anything it believes is shorter than 30 seconds.
+// It only applies that rule to the duration WE submit, so for short tracks we
+// send no duration at all and the scrobble goes through (interludes, intros,
+// run-outs, hardcore/grindcore tracks…). Timestamp spacing still uses the real
+// length, so the play times stay accurate.
+const LASTFM_MIN_DURATION = 30
+
 export function buildScrobblePayload(selectedTracks, endTimeUnix) {
   const reversed = [...selectedTracks].reverse()
   let cursor = endTimeUnix
@@ -490,13 +497,14 @@ export function buildScrobblePayload(selectedTracks, endTimeUnix) {
     // 210s is used ONLY to space the timestamps when the real length is unknown.
     const spacing = track._durationSecs ?? 210
     cursor -= spacing
+    const secs = track._durationSecs
     payload.unshift({
       artist: track._artist || '',
       track: track.title || '',
       album: track._album || '',
       timestamp: cursor,
-      // null when unknown → lastfm.js omits the duration field for this track
-      duration: track._durationSecs ?? null,
+      // null → lastfm.js omits the duration field for this track
+      duration: secs != null && secs >= LASTFM_MIN_DURATION ? secs : null,
       trackNumber: track.position || '',
     })
   }
