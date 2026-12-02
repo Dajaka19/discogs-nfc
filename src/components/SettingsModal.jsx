@@ -61,12 +61,17 @@ export default function SettingsModal({ onClose }) {
 
   async function handleSave() {
     setSaving(true)
-    saveCredentials(form)
+    // Trim every credential: a trailing space/newline from copy-pasting a token
+    // makes Discogs/Last.fm reject it with a confusing 401.
+    const clean = Object.fromEntries(
+      Object.entries(form).map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v])
+    )
+    saveCredentials(clean)
     await new Promise((r) => setTimeout(r, 100))
     setSaving(false)
     onClose()
     // Reload collection if Discogs creds are now set
-    if (form.discogsToken && form.discogsUsername) {
+    if (clean.discogsToken && clean.discogsUsername) {
       setTimeout(() => loadCollection(), 100)
     }
   }

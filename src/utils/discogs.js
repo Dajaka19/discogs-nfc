@@ -38,9 +38,15 @@ class RateLimitQueue {
 
 export const discogsQueue = new RateLimitQueue(RATE_LIMIT_MS)
 
+// Message shown whenever Discogs rejects the token (401), so it's actionable.
+const BAD_TOKEN =
+  'Token de Discogs inválido o caducado. Genera uno nuevo en discogs.com/settings/developers y pégalo en Ajustes.'
+
 function discogsHeaders(token) {
+  // Trim: a stray space/newline from copy-pasting the token makes Discogs
+  // answer 401, which looks exactly like a revoked token.
   return {
-    Authorization: `Discogs token=${token}`,
+    Authorization: `Discogs token=${(token || '').trim()}`,
     'User-Agent': 'VinylCollectionApp/1.0',
   }
 }
@@ -56,7 +62,7 @@ export async function fetchCollection(username, token, onProgress) {
     const res = await fetch(url, { headers })
 
     if (!res.ok) {
-      if (res.status === 401) throw new Error('Invalid Discogs token')
+      if (res.status === 401) throw new Error(BAD_TOKEN)
       if (res.status === 404) throw new Error('Discogs user not found')
       throw new Error(`Discogs API error: ${res.status}`)
     }
@@ -84,7 +90,9 @@ export async function fetchReleaseDetail(releaseId, token) {
   return discogsQueue.enqueue(async () => {
     const res = await fetch(url, { headers })
     if (!res.ok) {
+      if (res.status === 401) throw new Error(BAD_TOKEN)
       if (res.status === 404) throw new Error('Release not found')
+      if (res.status === 429) throw new Error('Discogs ha limitado las peticiones. Espera un momento y reintenta.')
       throw new Error(`Failed to fetch release: ${res.status}`)
     }
     return res.json()
